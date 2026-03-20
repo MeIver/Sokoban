@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>推箱子游戏 - Sokoban</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .game-container {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            text-align: center;
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 20px;
+            font-size: 2.5em;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.1);
+        }
+
+        .game-info {
+            display: flex;
+            justify-content: space-around;
+            margin-bottom: 20px;
+            padding: 15px;
+            background: #f8f9fa;
+            border-radius: 10px;
+            font-size: 1.1em;
+        }
+
+        .info-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .info-label {
+            color: #666;
+            font-size: 0.9em;
+            margin-bottom: 5px;
+        }
+
+        .info-value {
+            color: #333;
+            font-weight: bold;
+            font-size: 1.2em;
+        }
+
+        #gameCanvas {
+            border: 3px solid #333;
+            border-radius: 10px;
+            background: #f0f0f0;
+            box-shadow: inset 0 0 20px rgba(0, 0, 0, 0.1);
+        }
+
+        .controls {
+            margin-top: 20px;
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        button {
+            padding: 12px 24px;
+            font-size: 1em;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-weight: bold;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
+        }
+
+        button:active {
+            transform: translateY(0);
+        }
+
+        .btn-primary {
+            background: linear-gradient(45deg, #667eea, #764ba2);
+            color: white;
+        }
+
+        .btn-secondary {
+            background: linear-gradient(45deg, #f093fb, #f5576c);
+            color: white;
+        }
+
+        .btn-success {
+            background: linear-gradient(45deg, #11998e, #38ef7d);
+            color: white;
+        }
+
+        .btn-warning {
+            background: linear-gradient(45deg, #f5af19, #f12711);
+            color: white;
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .win-message {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: linear-gradient(45deg, #11998e, #38ef7d);
+            color: white;
+            padding: 40px 60px;
+            border-radius: 20px;
+            font-size: 2em;
+            font-weight: bold;
+            text-align: center;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.4);
+            z-index: 1000;
+            display: none;
+            animation: bounceIn 0.5s ease;
+        }
+
+        @keyframes bounceIn {
+            0% {
+                opacity: 0;
+                transform: translate(-50%, -50%) scale(0.5);
+            }
+            50% {
+                transform: translate(-50%, -50%) scale(1.1);
+            }
+            100% {
+                opacity: 1;
+                transform: translate(-50%, -50%) scale(1);
+            }
+        }
+
+        .instructions {
+            margin-top: 20px;
+            padding: 15px;
+            background: #f8f9fa;
+            border-radius: 10px;
+            color: #666;
+            font-size: 0.9em;
+        }
+
+        .instructions h3 {
+            color: #333;
+            margin-bottom: 10px;
+        }
+
+        .instructions ul {
+            list-style-position: inside;
+            text-align: left;
+        }
+
+        .instructions li {
+            margin: 5px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <h1>🎮 推箱子游戏</h1>
+        
+        <div class="game-info">
+            <div class="info-item">
+                <span class="info-label">当前关卡</span>
+                <span class="info-value" id="levelDisplay">1 / 4</span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">已完成箱子</span>
+                <span class="info-value" id="boxCount">0 / 0</span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">移动步数</span>
+                <span class="info-value" id="moveCount">0</span>
+            </div>
+        </div>
+
+        <canvas id="gameCanvas"></canvas>
+
+        <div class="controls">
+            <button class="btn-secondary" id="prevLevel" onclick="game.prevLevel()">上一关</button>
+            <button class="btn-warning" id="restart" onclick="game.restartLevel()">重新开始</button>
+            <button class="btn-success" id="undo" onclick="game.undo()">撤销</button>
+            <button class="btn-primary" id="nextLevel" onclick="game.nextLevel()">下一关</button>
+        </div>
+
+        <div class="instructions">
+            <h3>游戏说明</h3>
+            <ul>
+                <li>使用 <strong>方向键 ↑ ↓ ← →</strong> 或 <strong>W A S D</strong> 控制角色移动</li>
+                <li>将所有 <span style="color:#8B4513; font-weight:bold;">棕色箱子</span> 推到 <span style="color:#FF6B6B; font-weight:bold;">红色目标点</span> 上</li>
+                <li>箱子在目标点上时会变成 <span style="color:#FFD700; font-weight:bold;">金色</span></li>
+                <li>点击"撤销"按钮可以回退上一步操作</li>
+            </ul>
+        </div>
+    </div>
+
+    <div class="win-message" id="winMessage">
+        🎉 恭喜过关！🎉
+        <div id="winSubMessage" style="font-size: 0.6em; margin-top: 15px;">按任意键继续下一关</div>
+    </div>
+
+    <script>
+        /**
+         * 推箱子游戏主类
+         * 包含游戏状态管理、渲染、逻辑处理等核心功能
+         */
+        class SokobanGame {
+            constructor() {
+                // 游戏配置
+                this.TILE_SIZE = 50; // 每个格子的像素大小
+                this.COLORS = {
+                    wall: '#2C3E50',        // 墙壁颜色 - 深灰色
+                    player: '#3498DB',      // 玩家颜色 - 蓝色
+                    box: '#8B4513',         // 箱子颜色 - 棕色
+                    boxOnTarget: '#FFD700', // 箱子在目标点颜色 - 金色
+                    target: '#FF6B6B',      // 目标点颜色 - 红色
+                    floor: '#ECF0F1',       // 地板颜色 - 浅灰色
+                    grid: '#BDC3C7'         // 网格线颜色
+                };
+
+                // 游戏元素类型
+                this.TILE_TYPES = {
+                    FLOOR: 0,    // 空地
+                    WALL: 1,     // 墙壁
+                    TARGET: 2,   // 目标点
+                    BOX: 3,      // 箱子
+                    PLAYER: 4    // 玩家
+                };
+
+                // 关卡数据
+                this.levels = this.createLevels();
+                
+                // 游戏状态
+                this.currentLevel = 0;
+                this.playerPos = { x: 0, y: 0 };
+                this.boxes = [];
+                this.history = [];
+                this.moveCount = 0;
+                this.isWin = false;
+                this.mapWidth = 0;
+                this.mapHeight = 0;
+
+                // 初始化Canvas
+                this.canvas = document.getElementById('gameCanvas');
+                this.ctx = this.canvas.getContext('2d');
+
+                // 绑定键盘事件
+                this.bindKeyboardEvents();
+
+                // 开始游戏
+                this.loadLevel(this.currentLevel);
+            }
+
+            /**
+             * 创建关卡数据
+             * 每个关卡使用二维数组表示，0=空地，1=墙壁，2=目标点，3=箱子，4=玩家
+             * @returns {Array} 关卡数组
+             */
+            createLevels() {
+                return [
+                    // 关卡1: 简单入门
+                    {
+                        name: "入门",
+                        map: [
+                            [1, 1, 1, 1, 1, 1, 1, 1],
+                            [1, 0, 0, 0, 0, 0, 0, 1],
+                            [1, 0, 4, 3, 0, 0, 0, 1],
+                            [1, 0, 0, 0, 3, 0, 0, 1],
+                            [1, 0, 0, 2, 2, 0, 0, 1],
+                            [1, 0, 0, 0, 0, 0, 0, 1],
+                            [1, 1, 1, 1, 1, 1, 1, 1]
+                        ]
+                    },
+                    // 关卡2: 稍微复杂
+                    {
+                        name: "进阶",
+                        map: [
+                            [1, 1, 1, 1, 1, 1, 1, 1, 1],
+                            [1, 0, 0, 0, 1, 0, 0, 0, 1],
+                            [1, 0, 4, 0, 1, 0, 3, 0, 1],
+                            [1, 0, 3, 0, 0, 0, 0, 0, 1],
+                            [1, 0, 0, 0, 1, 0, 0, 0, 1],
+                            [1, 2, 0, 0, 1, 0, 0, 2, 1],
+                            [1, 1, 1, 1, 1, 1, 1, 1, 1]
+                        ]
+                    },
+                    // 关卡3: 三个箱子
+                    {
+                        name: "挑战",
+                        map: [
+                            [1, 1, 1, 1, 1, 1, 1, 1, 1],
+                            [1, 0, 0, 0, 0, 0, 0, 0, 1],
+                            [1, 0, 1, 0, 1, 0, 1, 0, 1],
+                            [1, 0, 0, 3, 0, 3, 0, 0, 1],
+                            [1, 0, 1, 0, 4, 0, 1, 0, 1],
+                            [1, 2, 0, 3, 0, 0, 0, 2, 1],
+                            [1, 2, 0, 0, 0, 0, 0, 0, 1],
+                            [1, 1, 1, 1, 1, 1, 1, 1, 1]
+                        ]
+                    },
+                    // 关卡4: 复杂迷宫
+                    {
+                        name: "专家",
+                        map: [
+                            [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+                            [1, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+                            [1, 0, 1, 1, 0, 1, 1, 0, 0, 1],
+                            [1, 0, 0, 3, 0, 0, 3, 0, 0, 1],
+                            [1, 0, 1, 0, 4, 0, 1, 0, 0, 1],
+                            [1, 0, 0, 0, 3, 0, 3, 0, 0, 1],
+                            [1, 2, 1, 0, 0, 0, 1, 2, 0, 1],
+                            [1, 2, 0, 0, 0, 0, 0, 2, 0, 1],
+                            [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+                        ]
+                    }
+                ];
+            }
+
+            /**
+             * 加载指定关卡
+             * @param {number} levelIndex - 关卡索引
+             */
+            loadLevel(levelIndex) {
+                if (levelIndex < 0 || levelIndex >= this.levels.length) return;
+
+                this.currentLevel = levelIndex;
+                const level = this.levels[levelIndex];
+                this.map = level.map.map(row => [...row]);
+                this.mapHeight = this.map.length;
+                this.mapWidth = this.map[0].length;
+
+                // 设置Canvas大小
+                this.canvas.width = this.mapWidth * this.TILE_SIZE;
+                this.canvas.height = this.mapHeight * this.TILE_SIZE;
+
+                // 初始化玩家位置和箱子位置
+                this.boxes = [];
+                this.targets = [];
+
+                for (let y = 0; y < this.mapHeight; y++) {
+                    for (let x = 0; x < this.mapWidth; x++) {
+                        const tile = this.map[y][x];
+                        if (tile === this.TILE_TYPES.PLAYER) {
+                            this.playerPos = { x, y };
+                            this.map[y][x] = this.TILE_TYPES.FLOOR;
+                        } else if (tile === this.TILE_TYPES.BOX) {
+                            this.boxes.push({ x, y });
+                            this.map[y][x] = this.TILE_TYPES.FLOOR;
+                        } else if (tile === this.TILE_TYPES.TARGET) {
+                            this.targets.push({ x, y });
+                        }
+                    }
+                }
+
+                // 重置游戏状态
+                this.history = [];
+                this.moveCount = 0;
+                this.isWin = false;
+
+                // 更新UI
+                this.updateUI();
+                this.updateButtonStates();
+
+                // 渲染游戏
+                this.render();
+
+                // 隐藏胜利消息
+                document.getElementById('winMessage').style.display = 'none';
+            }
+
+            /**
+             * 绑定键盘事件
+             */
+            bindKeyboardEvents() {
+                document.addEventListener('keydown', (e) => {
+                    if (this.isWin) {
+                        // 只有不是最后一关时才继续下一关
+                        if (this.currentLevel < this.levels.length - 1) {
+                            this.nextLevel();
+                        }
+                        return;
+                    }
+
+                    let dx = 0, dy = 0;
+
+                    switch (e.key) {
+                        case 'ArrowUp':
+                        case 'w':
+                        case 'W':
+                            dy = -1;
+                            break;
+                        case 'ArrowDown':
+                        case 's':
+                        case 'S':
+                            dy = 1;
+                            break;
+                        case 'ArrowLeft':
+                        case 'a':
+                        case 'A':
+                            dx = -1;
+                            break;
+                        case 'ArrowRight':
+                        case 'd':
+                        case 'D':
+                            dx = 1;
+                            break;
+                        default:
+                            return;
+                    }
+
+                    e.preventDefault();
+                    this.movePlayer(dx, dy);
+                });
+            }
+
+            /**
+             * 移动玩家
+             * @param {number} dx - X方向移动量
+             * @param {number} dy - Y方向移动量
+             */
+            movePlayer(dx, dy) {
+                const newX = this.playerPos.x + dx;
+                const newY = this.playerPos.y + dy;
+
+                // 检查是否可以移动
+                if (!this.canMoveTo(newX, newY)) return;
+
+                // 保存当前状态用于撤销
+                this.saveHistory();
+
+                // 检查是否推箱子
+                const boxIndex = this.getBoxAt(newX, newY);
+                if (boxIndex !== -1) {
+                    const boxNewX = newX + dx;
+                    const boxNewY = newY + dy;
+
+                    // 检查箱子是否可以被推动
+                    if (!this.canPushBox(boxNewX, boxNewY)) return;
+
+                    // 移动箱子
+                    this.boxes[boxIndex].x = boxNewX;
+                    this.boxes[boxIndex].y = boxNewY;
+                }
+
+                // 移动玩家
+                this.playerPos.x = newX;
+                this.playerPos.y = newY;
+                this.moveCount++;
+
+                // 更新UI和渲染
+                this.updateUI();
+                this.render();
+
+                // 检查是否胜利
+                this.checkWin();
+            }
+
+            /**
+             * 检查指定位置是否可以移动
+             * @param {number} x - X坐标
+             * @param {number} y - Y坐标
+             * @returns {boolean} 是否可以移动
+             */
+            canMoveTo(x, y) {
+                // 检查边界
+                if (x < 0 || x >= this.mapWidth || y < 0 || y >= this.mapHeight) return false;
+
+                // 检查是否是墙壁
+                if (this.map[y][x] === this.TILE_TYPES.WALL) return false;
+
+                // 如果是箱子位置，需要检查箱子能否被推动
+                const boxIndex = this.getBoxAt(x, y);
+                if (boxIndex !== -1) {
+                    const dx = x - this.playerPos.x;
+                    const dy = y - this.playerPos.y;
+                    return this.canPushBox(x + dx, y + dy);
+                }
+
+                return true;
+            }
+
+            /**
+             * 检查箱子是否可以被推到指定位置
+             * @param {number} x - X坐标
+             * @param {number} y - Y坐标
+             * @returns {boolean} 是否可以推动
+             */
+            canPushBox(x, y) {
+                // 检查边界
+                if (x < 0 || x >= this.mapWidth || y < 0 || y >= this.mapHeight) return false;
+
+                // 检查是否是墙壁
+                if (this.map[y][x] === this.TILE_TYPES.WALL) return false;
+
+                // 检查是否有其他箱子
+                if (this.getBoxAt(x, y) !== -1) return false;
+
+                return true;
+            }
+
+            /**
+             * 获取指定位置的箱子索引
+             * @param {number} x - X坐标
+             * @param {number} y - Y坐标
+             * @returns {number} 箱子索引，-1表示没有
+             */
+            getBoxAt(x, y) {
+                return this.boxes.findIndex(box => box.x === x && box.y === y);
+            }
+
+            /**
+             * 检查位置是否是目标点
+             * @param {number} x - X坐标
+             * @param {number} y - Y坐标
+             * @returns {boolean} 是否是目标点
+             */
+            isTarget(x, y) {
+                return this.targets.some(target => target.x === x && target.y === y);
+            }
+
+            /**
+             * 保存当前状态到历史记录
+             */
+            saveHistory() {
+                this.history.push({
+                    playerPos: { ...this.playerPos },
+                    boxes: this.boxes.map(box => ({ ...box })),
+                    moveCount: this.moveCount
+                });
+            }
+
+            /**
+             * 撤销上一步操作
+             */
+            undo() {
+                if (this.history.length === 0) return;
+
+                const prevState = this.history.pop();
+                this.playerPos = prevState.playerPos;
+                this.boxes = prevState.boxes;
+                this.moveCount = prevState.moveCount;
+                this.isWin = false;
+
+                document.getElementById('winMessage').style.display = 'none';
+                this.updateUI();
+                this.render();
+            }
+
+            /**
+             * 检查是否胜利
+             */
+            checkWin() {
+                const boxesOnTarget = this.boxes.filter(box => this.isTarget(box.x, box.y)).length;
+                if (boxesOnTarget === this.targets.length) {
+                    this.isWin = true;
+                    
+                    const winMessage = document.getElementById('winMessage');
+                    const winSubMessage = document.getElementById('winSubMessage');
+                    
+                    // 检查是否是最后一关
+                    if (this.currentLevel === this.levels.length - 1) {
+                        winSubMessage.textContent = '🎊 恭喜通关全部关卡！🎊';
+                    } else {
+                        winSubMessage.textContent = '按任意键继续下一关';
+                    }
+                    
+                    winMessage.style.display = 'block';
+                }
+            }
+
+            /**
+             * 重新开始当前关卡
+             */
+            restartLevel() {
+                this.loadLevel(this.currentLevel);
+            }
+
+            /**
+             * 上一关
+             */
+            prevLevel() {
+                if (this.currentLevel > 0) {
+                    this.loadLevel(this.currentLevel - 1);
+                }
+            }
+
+            /**
+             * 下一关
+             */
+            nextLevel() {
+                if (this.currentLevel < this.levels.length - 1) {
+                    this.loadLevel(this.currentLevel + 1);
+                }
+            }
+
+            /**
+             * 更新按钮状态
+             */
+            updateButtonStates() {
+                document.getElementById('prevLevel').disabled = this.currentLevel === 0;
+                document.getElementById('nextLevel').disabled = this.currentLevel === this.levels.length - 1;
+                document.getElementById('undo').disabled = this.history.length === 0;
+            }
+
+            /**
+             * 更新UI显示
+             */
+            updateUI() {
+                const boxesOnTarget = this.boxes.filter(box => this.isTarget(box.x, box.y)).length;
+                
+                document.getElementById('levelDisplay').textContent = `${this.currentLevel + 1} / ${this.levels.length}`;
+                document.getElementById('boxCount').textContent = `${boxesOnTarget} / ${this.targets.length}`;
+                document.getElementById('moveCount').textContent = this.moveCount;
+                document.getElementById('undo').disabled = this.history.length === 0;
+            }
+
+            /**
+             * 渲染游戏画面
+             */
+            render() {
+                this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+
+                // 绘制地板和墙壁
+                for (let y = 0; y < this.mapHeight; y++) {
+                    for (let x = 0; x < this.mapWidth; x++) {
+                        const tile = this.map[y][x];
+                        const px = x * this.TILE_SIZE;
+                        const py = y * this.TILE_SIZE;
+
+                        // 绘制地板
+                        this.ctx.fillStyle = this.COLORS.floor;
+                        this.ctx.fillRect(px, py, this.TILE_SIZE, this.TILE_SIZE);
+
+                        // 绘制网格线
+                        this.ctx.strokeStyle = this.COLORS.grid;
+                        this.ctx.lineWidth = 1;
+                        this.ctx.strokeRect(px, py, this.TILE_SIZE, this.TILE_SIZE);
+
+                        // 绘制墙壁
+                        if (tile === this.TILE_TYPES.WALL) {
+                            this.drawWall(px, py);
+                        }
+
+                        // 绘制目标点
+                        if (tile === this.TILE_TYPES.TARGET) {
+                            this.drawTarget(px, py);
+                        }
+                    }
+                }
+
+                // 绘制箱子
+                this.boxes.forEach(box => {
+                    const px = box.x * this.TILE_SIZE;
+                    const py = box.y * this.TILE_SIZE;
+                    const isOnTarget = this.isTarget(box.x, box.y);
+                    this.drawBox(px, py, isOnTarget);
+                });
+
+                // 绘制玩家
+                this.drawPlayer(
+                    this.playerPos.x * this.TILE_SIZE,
+                    this.playerPos.y * this.TILE_SIZE
+                );
+            }
+
+            /**
+             * 绘制墙壁
+             * @param {number} x - X像素坐标
+             * @param {number} y - Y像素坐标
+             */
+            drawWall(x, y) {
+                this.ctx.fillStyle = this.COLORS.wall;
+                this.ctx.fillRect(x + 2, y + 2, this.TILE_SIZE - 4, this.TILE_SIZE - 4);
+
+                // 添加纹理效果
+                this.ctx.strokeStyle = '#1a252f';
+                this.ctx.lineWidth = 2;
+                this.ctx.strokeRect(x + 6, y + 6, this.TILE_SIZE - 12, this.TILE_SIZE - 12);
+            }
+
+            /**
+             * 绘制目标点
+             * @param {number} x - X像素坐标
+             * @param {number} y - Y像素坐标
+             */
+            drawTarget(x, y) {
+                const centerX = x + this.TILE_SIZE / 2;
+                const centerY = y + this.TILE_SIZE / 2;
+                const radius = this.TILE_SIZE / 4;
+
+                // 绘制圆形目标点
+                this.ctx.beginPath();
+                this.ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
+                this.ctx.fillStyle = this.COLORS.target;
+                this.ctx.fill();
+
+                // 添加内圈
+                this.ctx.beginPath();
+                this.ctx.arc(centerX, centerY, radius / 2, 0, Math.PI * 2);
+                this.ctx.fillStyle = '#fff';
+                this.ctx.fill();
+            }
+
+            /**
+             * 绘制箱子
+             * @param {number} x - X像素坐标
+             * @param {number} y - Y像素坐标
+             * @param {boolean} isOnTarget - 是否在目标点上
+             */
+            drawBox(x, y, isOnTarget) {
+                const padding = 5;
+                const color = isOnTarget ? this.COLORS.boxOnTarget : this.COLORS.box;
+
+                // 绘制箱子主体
+                this.ctx.fillStyle = color;
+                this.ctx.fillRect(
+                    x + padding,
+                    y + padding,
+                    this.TILE_SIZE - padding * 2,
+                    this.TILE_SIZE - padding * 2
+                );
+
+                // 绘制箱子边框
+                this.ctx.strokeStyle = isOnTarget ? '#B8860B' : '#5D3A1A';
+                this.ctx.lineWidth = 3;
+                this.ctx.strokeRect(
+                    x + padding,
+                    y + padding,
+                    this.TILE_SIZE - padding * 2,
+                    this.TILE_SIZE - padding * 2
+                );
+
+                // 绘制X形装饰
+                this.ctx.beginPath();
+                this.ctx.moveTo(x + padding + 5, y + padding + 5);
+                this.ctx.lineTo(x + this.TILE_SIZE - padding - 5, y + this.TILE_SIZE - padding - 5);
+                this.ctx.moveTo(x + this.TILE_SIZE - padding - 5, y + padding + 5);
+                this.ctx.lineTo(x + padding + 5, y + this.TILE_SIZE - padding - 5);
+                this.ctx.strokeStyle = isOnTarget ? '#B8860B' : '#5D3A1A';
+                this.ctx.lineWidth = 2;
+                this.ctx.stroke();
+            }
+
+            /**
+             * 绘制玩家
+             * @param {number} x - X像素坐标
+             * @param {number} y - Y像素坐标
+             */
+            drawPlayer(x, y) {
+                const centerX = x + this.TILE_SIZE / 2;
+                const centerY = y + this.TILE_SIZE / 2;
+                const radius = this.TILE_SIZE / 3;
+
+                // 绘制圆形身体
+                this.ctx.beginPath();
+                this.ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
+                this.ctx.fillStyle = this.COLORS.player;
+                this.ctx.fill();
+
+                // 绘制边框
+                this.ctx.strokeStyle = '#2980B9';
+                this.ctx.lineWidth = 3;
+                this.ctx.stroke();
+
+                // 绘制眼睛
+                const eyeOffset = radius / 3;
+                const eyeSize = radius / 4;
+
+                this.ctx.beginPath();
+                this.ctx.arc(centerX - eyeOffset, centerY - eyeOffset / 2, eyeSize, 0, Math.PI * 2);
+                this.ctx.arc(centerX + eyeOffset, centerY - eyeOffset / 2, eyeSize, 0, Math.PI * 2);
+                this.ctx.fillStyle = '#fff';
+                this.ctx.fill();
+
+                // 绘制瞳孔
+                this.ctx.beginPath();
+                this.ctx.arc(centerX - eyeOffset + 2, centerY - eyeOffset / 2, eyeSize / 2, 0, Math.PI * 2);
+                this.ctx.arc(centerX + eyeOffset + 2, centerY - eyeOffset / 2, eyeSize / 2, 0, Math.PI * 2);
+                this.ctx.fillStyle = '#333';
+                this.ctx.fill();
+
+                // 绘制微笑
+                this.ctx.beginPath();
+                this.ctx.arc(centerX, centerY + 2, radius / 2, 0.1 * Math.PI, 0.9 * Math.PI);
+                this.ctx.strokeStyle = '#fff';
+                this.ctx.lineWidth = 2;
+                this.ctx.stroke();
+            }
+        }
+
+        // 初始化游戏
+        const game = new SokobanGame();
+    </script>
+</body>
+</html>
