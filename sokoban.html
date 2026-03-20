@@ -1,0 +1,1239 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>推箱子游戏 (Sokoban)</title>
+    <style>
+        /* 页面整体样式 */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Microsoft YaHei', Arial, sans-serif;
+            background: linear-gradient(135deg, #0d0d1a 0%, #1a1a2e 50%, #16213e 100%);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+            color: #fff;
+            position: relative;
+            overflow-x: hidden;
+        }
+
+        /* 背景装饰 */
+        body::before {
+            content: '';
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background:
+                radial-gradient(circle at 20% 80%, rgba(0, 212, 255, 0.08) 0%, transparent 50%),
+                radial-gradient(circle at 80% 20%, rgba(123, 44, 191, 0.08) 0%, transparent 50%);
+            pointer-events: none;
+            z-index: -1;
+        }
+
+        /* 游戏标题 */
+        h1 {
+            font-size: 2.8em;
+            margin-bottom: 15px;
+            text-shadow: 0 0 20px rgba(0, 212, 255, 0.5), 2px 2px 4px rgba(0, 0, 0, 0.5);
+            background: linear-gradient(45deg, #00d4ff, #ff6b9d, #7b2cbf);
+            background-size: 200% 200%;
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            animation: gradientShift 3s ease infinite;
+            letter-spacing: 2px;
+        }
+
+        @keyframes gradientShift {
+            0%, 100% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+        }
+
+        /* 游戏信息区域 */
+        .game-info {
+            display: flex;
+            gap: 20px;
+            margin-bottom: 20px;
+            font-size: 1em;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        .info-item {
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.05));
+            padding: 10px 20px;
+            border-radius: 12px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+
+        .info-item:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(0, 212, 255, 0.2);
+        }
+
+        .info-label {
+            color: #888;
+            margin-right: 8px;
+            font-size: 0.9em;
+        }
+
+        .info-value {
+            color: #00d4ff;
+            font-weight: bold;
+            font-size: 1.1em;
+            text-shadow: 0 0 10px rgba(0, 212, 255, 0.5);
+        }
+
+        /* 胜利提示 */
+        .victory-message {
+            display: none;
+            background: linear-gradient(45deg, #ffd700, #ff8c00, #ffd700);
+            background-size: 200% 200%;
+            color: #000;
+            padding: 18px 40px;
+            border-radius: 15px;
+            font-size: 1.6em;
+            font-weight: bold;
+            margin-bottom: 20px;
+            animation: pulse 1s ease-in-out infinite, gradientShift 2s ease infinite;
+            box-shadow: 0 0 30px rgba(255, 215, 0, 0.6), 0 0 60px rgba(255, 215, 0, 0.3);
+            border: 2px solid rgba(255, 255, 255, 0.3);
+        }
+
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+        }
+
+        .victory-message.show {
+            display: block;
+        }
+
+        /* Canvas 容器 */
+        .canvas-container {
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02));
+            padding: 20px;
+            border-radius: 20px;
+            box-shadow:
+                0 8px 32px rgba(0, 0, 0, 0.4),
+                inset 0 1px 0 rgba(255, 255, 255, 0.1);
+            margin-bottom: 25px;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        canvas {
+            display: block;
+            border-radius: 12px;
+            background: #1a1a2e;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+        }
+
+        /* 控制按钮区域 */
+        .controls {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            justify-content: center;
+            max-width: 600px;
+        }
+
+        button {
+            padding: 14px 28px;
+            font-size: 1em;
+            font-family: inherit;
+            border: none;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            font-weight: 600;
+            letter-spacing: 0.5px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        button::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+            transition: left 0.5s ease;
+        }
+
+        button:hover:not(:disabled)::before {
+            left: 100%;
+        }
+
+        button:hover:not(:disabled) {
+            transform: translateY(-3px) scale(1.02);
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.3);
+        }
+
+        button:active:not(:disabled) {
+            transform: translateY(-1px) scale(0.98);
+        }
+
+        button:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+            filter: grayscale(0.5);
+        }
+
+        /* 主要操作按钮 */
+        .btn-primary {
+            background: linear-gradient(135deg, #00d4ff, #0099cc);
+            color: #fff;
+            box-shadow: 0 4px 15px rgba(0, 212, 255, 0.3);
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            background: linear-gradient(135deg, #00e5ff, #00aadd);
+            box-shadow: 0 6px 20px rgba(0, 212, 255, 0.4);
+        }
+
+        /* 次要操作按钮 */
+        .btn-secondary {
+            background: linear-gradient(135deg, #7b2cbf, #5a1a8a);
+            color: #fff;
+            box-shadow: 0 4px 15px rgba(123, 44, 191, 0.3);
+        }
+
+        .btn-secondary:hover:not(:disabled) {
+            background: linear-gradient(135deg, #8a3dcf, #6b2a9a);
+            box-shadow: 0 6px 20px rgba(123, 44, 191, 0.4);
+        }
+
+        /* 警告/重置按钮 */
+        .btn-warning {
+            background: linear-gradient(135deg, #ff6b6b, #ee5a5a);
+            color: #fff;
+            box-shadow: 0 4px 15px rgba(255, 107, 107, 0.3);
+        }
+
+        .btn-warning:hover:not(:disabled) {
+            background: linear-gradient(135deg, #ff7b7b, #ee6a6a);
+            box-shadow: 0 6px 20px rgba(255, 107, 107, 0.4);
+        }
+
+        /* 撤销按钮 */
+        .btn-undo {
+            background: linear-gradient(135deg, #4ecdc4, #44a08d);
+            color: #fff;
+            box-shadow: 0 4px 15px rgba(78, 205, 196, 0.3);
+        }
+
+        .btn-undo:hover:not(:disabled) {
+            background: linear-gradient(135deg, #5eddd4, #54b09d);
+            box-shadow: 0 6px 20px rgba(78, 205, 196, 0.4);
+        }
+
+        /* 操作说明 */
+        .instructions {
+            margin-top: 25px;
+            text-align: center;
+            color: #777;
+            font-size: 0.95em;
+            line-height: 1.8;
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.02));
+            padding: 15px 30px;
+            border-radius: 15px;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .instructions strong {
+            color: #00d4ff;
+            text-shadow: 0 0 10px rgba(0, 212, 255, 0.3);
+        }
+
+        /* 图例 */
+        .legend {
+            display: flex;
+            gap: 15px;
+            margin-top: 20px;
+            flex-wrap: wrap;
+            justify-content: center;
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.02));
+            padding: 15px 25px;
+            border-radius: 15px;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 0.9em;
+            color: #999;
+            padding: 5px 10px;
+            border-radius: 8px;
+            transition: all 0.3s ease;
+        }
+
+        .legend-item:hover {
+            background: rgba(255, 255, 255, 0.05);
+            color: #ccc;
+        }
+
+        .legend-box {
+            width: 22px;
+            height: 22px;
+            border-radius: 5px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+        }
+
+        .legend-wall {
+            background: linear-gradient(135deg, #5a5a8a, #3d3d5c);
+        }
+        .legend-player {
+            background: linear-gradient(135deg, #80e5ff, #00d4ff);
+            border-radius: 50%;
+            box-shadow: 0 0 10px rgba(0, 212, 255, 0.5);
+        }
+        .legend-box {
+            background: linear-gradient(135deg, #e8c9a0, #d4a574);
+        }
+        .legend-target {
+            background: linear-gradient(135deg, #ff9db8, #ff6b9d);
+            border-radius: 50%;
+            box-shadow: 0 0 10px rgba(255, 107, 157, 0.4);
+        }
+        .legend-completed {
+            background: linear-gradient(135deg, #ffed4e, #ffd93d);
+            box-shadow: 0 0 10px rgba(255, 217, 61, 0.5);
+        }
+    </style>
+</head>
+<body>
+    <!-- 游戏标题 -->
+    <h1>🎮 推箱子游戏</h1>
+
+    <!-- 游戏信息 -->
+    <div class="game-info">
+        <div class="info-item">
+            <span class="info-label">当前关卡:</span>
+            <span class="info-value" id="level-display">1</span>
+        </div>
+        <div class="info-item">
+            <span class="info-label">已完成:</span>
+            <span class="info-value" id="completed-display">0 / 0</span>
+        </div>
+        <div class="info-item">
+            <span class="info-label">步数:</span>
+            <span class="info-value" id="steps-display">0</span>
+        </div>
+    </div>
+
+    <!-- 胜利提示 -->
+    <div class="victory-message" id="victory-message">
+        🎉 恭喜通关！🎉
+    </div>
+
+    <!-- Canvas 游戏区域 -->
+    <div class="canvas-container">
+        <canvas id="gameCanvas"></canvas>
+    </div>
+
+    <!-- 控制按钮 -->
+    <div class="controls">
+        <button class="btn-secondary" id="btn-prev" onclick="game.prevLevel()">⬅ 上一关</button>
+        <button class="btn-secondary" id="btn-next" onclick="game.nextLevel()">下一关 ➡</button>
+        <button class="btn-undo" id="btn-undo" onclick="game.undo()">↩ 撤销</button>
+        <button class="btn-warning" onclick="game.restart()">🔄 重新开始</button>
+    </div>
+
+    <!-- 图例 -->
+    <div class="legend">
+        <div class="legend-item">
+            <div class="legend-box legend-wall"></div>
+            <span>墙壁</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-box legend-player"></div>
+            <span>玩家</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-box legend-box"></div>
+            <span>箱子</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-box legend-target"></div>
+            <span>目标点</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-box legend-completed"></div>
+            <span>已完成</span>
+        </div>
+    </div>
+
+    <!-- 操作说明 -->
+    <div class="instructions">
+        <p><strong>操作说明：</strong>使用键盘方向键 ↑ ↓ ← → 控制角色移动</p>
+        <p>将棕色箱子推到红色目标点上，所有箱子就位即可通关</p>
+    </div>
+
+    <script>
+        /**
+         * ============================================
+         * 推箱子游戏 (Sokoban) - 主程序
+         * ============================================
+         */
+
+        // 游戏配置常量
+        const CONFIG = {
+            CELL_SIZE: 45,              // 每个格子的大小（像素）- 增大尺寸
+            WALL_COLOR: '#3d3d5c',      // 墙壁颜色 - 深紫灰色
+            WALL_HIGHLIGHT: '#5a5a8a',  // 墙壁高光
+            WALL_SHADOW: '#2a2a40',     // 墙壁阴影
+            FLOOR_COLOR: '#1a1a2e',     // 地板颜色 - 深蓝黑色
+            FLOOR_COLOR_ALT: '#16162a', // 交替地板颜色 - 用于棋盘格效果
+            PLAYER_COLOR: '#00d4ff',    // 玩家颜色 - 亮青色
+            PLAYER_GLOW: '#00d4ff',     // 玩家发光色
+            BOX_COLOR: '#d4a574',       // 箱子颜色 - 木色
+            BOX_BORDER: '#8b6914',      // 箱子边框
+            TARGET_COLOR: '#ff6b9d',    // 目标点颜色 - 粉色
+            TARGET_GLOW: '#ff6b9d',     // 目标点发光
+            COMPLETED_COLOR: '#ffd93d', // 箱子在目标点上的颜色 - 金色
+            TARGET_COMPLETED_COLOR: '#6bcf7f', // 目标点上有箱子时的颜色 - 绿色
+            GRID_COLOR: 'rgba(255, 255, 255, 0.03)' // 网格线颜色
+        };
+
+        // 地图元素类型常量
+        const TILE = {
+            EMPTY: 0,   // 空地
+            WALL: 1,    // 墙壁
+            TARGET: 2   // 目标点
+        };
+
+        // 方向常量
+        const DIRECTION = {
+            UP: { x: 0, y: -1 },
+            DOWN: { x: 0, y: 1 },
+            LEFT: { x: -1, y: 0 },
+            RIGHT: { x: 1, y: 0 }
+        };
+
+        /**
+         * 预设关卡数据
+         * 使用字符表示地图：
+         * # = 墙壁, . = 空地, T = 目标点, P = 玩家, B = 箱子
+         */
+        const LEVELS = [
+            // 关卡 1：入门教学
+            [
+                "##########",
+                "#........#",
+                "#.P......#",
+                "#...B....#",
+                "#........#",
+                "#...T....#",
+                "#........#",
+                "##########"
+            ],
+            // 关卡 2：简单挑战
+            [
+                "##########",
+                "#........#",
+                "#.P..B...#",
+                "#...##...#",
+                "#...B....#",
+                "#.T..T...#",
+                "#........#",
+                "##########"
+            ],
+            // 关卡 3：中等难度（修复：3个箱子3个目标点）
+            [
+                "############",
+                "#..........#",
+                "#.P........#",
+                "#...B..B...#",
+                "#...##.##..#",
+                "#....B.....#",
+                "#.T..#..T..#",
+                "#...T#.....#",
+                "############"
+            ],
+            // 关卡 4：挑战关卡
+            [
+                "############",
+                "#####..#####",
+                "###.....T..#",
+                "##...B.....#",
+                "#...P..B...#",
+                "#....##....#",
+                "#.T..B..T..#",
+                "#..........#",
+                "############"
+            ]
+        ];
+
+        /**
+         * 游戏主类
+         * 封装所有游戏状态、逻辑和渲染
+         */
+        class SokobanGame {
+            constructor() {
+                // 获取 Canvas 元素和上下文
+                this.canvas = document.getElementById('gameCanvas');
+                this.ctx = this.canvas.getContext('2d');
+
+                // 游戏状态对象
+                this.state = {
+                    currentLevel: 0,        // 当前关卡索引
+                    map: [],                // 静态地图数据（墙壁、目标点）
+                    player: { x: 0, y: 0 }, // 玩家位置
+                    boxes: [],              // 箱子位置数组
+                    targets: [],            // 目标点位置数组
+                    history: [],            // 历史状态栈（用于撤销）
+                    steps: 0,               // 步数统计
+                    isVictory: false        // 是否胜利
+                };
+
+                // 初始化游戏
+                this.init();
+            }
+
+            /**
+             * 初始化游戏
+             * 绑定键盘事件，加载第一关
+             */
+            init() {
+                // 绑定键盘事件
+                document.addEventListener('keydown', (e) => this.handleKeyDown(e));
+
+                // 加载第一关
+                this.loadLevel(0);
+            }
+
+            /**
+             * 加载指定关卡
+             * @param {number} levelIndex - 关卡索引
+             */
+            loadLevel(levelIndex) {
+                // 检查关卡索引是否有效
+                if (levelIndex < 0 || levelIndex >= LEVELS.length) {
+                    return;
+                }
+
+                // 更新当前关卡索引
+                this.state.currentLevel = levelIndex;
+
+                // 解析关卡数据
+                this.parseLevel(LEVELS[levelIndex]);
+
+                // 清空历史记录
+                this.state.history = [];
+
+                // 重置步数
+                this.state.steps = 0;
+
+                // 重置胜利状态
+                this.state.isVictory = false;
+
+                // 隐藏胜利提示
+                document.getElementById('victory-message').classList.remove('show');
+
+                // 更新按钮状态
+                this.updateButtonStates();
+
+                // 更新显示信息
+                this.updateDisplay();
+
+                // 绘制游戏画面
+                this.draw();
+            }
+
+            /**
+             * 解析关卡数据字符串
+             * 将字符数组转换为游戏内部数据结构
+             * @param {string[]} levelData - 关卡数据字符串数组
+             */
+            parseLevel(levelData) {
+                // 初始化地图数组
+                this.state.map = [];
+                this.state.boxes = [];
+                this.state.targets = [];
+
+                const height = levelData.length;
+                const width = levelData[0].length;
+
+                // 遍历每一行
+                for (let y = 0; y < height; y++) {
+                    const row = [];
+                    const line = levelData[y];
+
+                    // 遍历每个字符
+                    for (let x = 0; x < width; x++) {
+                        const char = line[x];
+
+                        switch (char) {
+                            case '#':
+                                // 墙壁
+                                row.push(TILE.WALL);
+                                break;
+                            case 'T':
+                                // 目标点
+                                row.push(TILE.TARGET);
+                                this.state.targets.push({ x, y });
+                                break;
+                            case 'P':
+                                // 玩家
+                                row.push(TILE.EMPTY);
+                                this.state.player = { x, y };
+                                break;
+                            case 'B':
+                                // 箱子
+                                row.push(TILE.EMPTY);
+                                this.state.boxes.push({ x, y });
+                                break;
+                            default:
+                                // 空地
+                                row.push(TILE.EMPTY);
+                        }
+                    }
+
+                    this.state.map.push(row);
+                }
+
+                // 设置 Canvas 尺寸
+                this.canvas.width = width * CONFIG.CELL_SIZE;
+                this.canvas.height = height * CONFIG.CELL_SIZE;
+            }
+
+            /**
+             * 处理键盘输入
+             * @param {KeyboardEvent} event - 键盘事件对象
+             */
+            handleKeyDown(event) {
+                // 如果已胜利，忽略键盘输入
+                if (this.state.isVictory) {
+                    return;
+                }
+
+                // 根据按键确定移动方向
+                let direction = null;
+
+                switch (event.key) {
+                    case 'ArrowUp':
+                    case 'w':
+                    case 'W':
+                        direction = DIRECTION.UP;
+                        break;
+                    case 'ArrowDown':
+                    case 's':
+                    case 'S':
+                        direction = DIRECTION.DOWN;
+                        break;
+                    case 'ArrowLeft':
+                    case 'a':
+                    case 'A':
+                        direction = DIRECTION.LEFT;
+                        break;
+                    case 'ArrowRight':
+                    case 'd':
+                    case 'D':
+                        direction = DIRECTION.RIGHT;
+                        break;
+                    default:
+                        return; // 忽略其他按键
+                }
+
+                // 阻止默认行为（防止页面滚动）
+                event.preventDefault();
+
+                // 执行移动
+                if (direction) {
+                    this.move(direction);
+                }
+            }
+
+            /**
+             * 移动玩家
+             * @param {Object} direction - 移动方向对象 {x, y}
+             */
+            move(direction) {
+                // 计算下一个位置
+                const nextX = this.state.player.x + direction.x;
+                const nextY = this.state.player.y + direction.y;
+
+                // 检查边界
+                if (!this.isValidPosition(nextX, nextY)) {
+                    return;
+                }
+
+                // 检查是否是墙壁
+                if (this.state.map[nextY][nextX] === TILE.WALL) {
+                    return;
+                }
+
+                // 检查是否有箱子
+                const boxIndex = this.findBoxAt(nextX, nextY);
+
+                if (boxIndex !== -1) {
+                    // 有箱子，尝试推动
+                    this.pushBox(boxIndex, direction);
+                } else {
+                    // 没有箱子，直接移动
+                    this.saveState(); // 保存当前状态（用于撤销）
+                    this.state.player.x = nextX;
+                    this.state.player.y = nextY;
+                    this.state.steps++;
+                    this.updateDisplay();
+                    this.draw();
+                }
+            }
+
+            /**
+             * 推动箱子
+             * @param {number} boxIndex - 箱子索引
+             * @param {Object} direction - 推动方向
+             */
+            pushBox(boxIndex, direction) {
+                const box = this.state.boxes[boxIndex];
+
+                // 计算箱子的下一个位置
+                const boxNextX = box.x + direction.x;
+                const boxNextY = box.y + direction.y;
+
+                // 检查箱子能否移动
+                if (!this.canBoxMove(boxNextX, boxNextY)) {
+                    return;
+                }
+
+                // 保存状态
+                this.saveState();
+
+                // 移动箱子
+                box.x = boxNextX;
+                box.y = boxNextY;
+
+                // 移动玩家到箱子原位置
+                this.state.player.x = box.x - direction.x;
+                this.state.player.y = box.y - direction.y;
+
+                // 增加步数
+                this.state.steps++;
+
+                // 更新显示
+                this.updateDisplay();
+
+                // 绘制画面
+                this.draw();
+
+                // 检查是否胜利
+                this.checkVictory();
+            }
+
+            /**
+             * 检查箱子是否可以移动到指定位置
+             * @param {number} x - 目标 X 坐标
+             * @param {number} y - 目标 Y 坐标
+             * @returns {boolean} - 是否可以移动
+             */
+            canBoxMove(x, y) {
+                // 检查边界
+                if (!this.isValidPosition(x, y)) {
+                    return false;
+                }
+
+                // 检查是否是墙壁
+                if (this.state.map[y][x] === TILE.WALL) {
+                    return false;
+                }
+
+                // 检查是否有其他箱子
+                if (this.findBoxAt(x, y) !== -1) {
+                    return false;
+                }
+
+                return true;
+            }
+
+            /**
+             * 检查位置是否有效（在地图范围内）
+             * @param {number} x - X 坐标
+             * @param {number} y - Y 坐标
+             * @returns {boolean} - 是否有效
+             */
+            isValidPosition(x, y) {
+                return y >= 0 && y < this.state.map.length &&
+                       x >= 0 && x < this.state.map[0].length;
+            }
+
+            /**
+             * 查找指定位置的箱子
+             * @param {number} x - X 坐标
+             * @param {number} y - Y 坐标
+             * @returns {number} - 箱子索引，如果没有则返回 -1
+             */
+            findBoxAt(x, y) {
+                return this.state.boxes.findIndex(box => box.x === x && box.y === y);
+            }
+
+            /**
+             * 保存当前状态到历史栈
+             * 用于实现撤销功能
+             */
+            saveState() {
+                // 创建状态的深拷贝
+                const stateSnapshot = {
+                    player: { ...this.state.player },
+                    boxes: this.state.boxes.map(box => ({ ...box })),
+                    steps: this.state.steps
+                };
+
+                // 压入历史栈
+                this.state.history.push(stateSnapshot);
+            }
+
+            /**
+             * 撤销上一步操作
+             */
+            undo() {
+                // 如果已胜利，不能撤销
+                if (this.state.isVictory) {
+                    return;
+                }
+
+                // 检查历史栈是否为空
+                if (this.state.history.length === 0) {
+                    return;
+                }
+
+                // 弹出上一个状态
+                const previousState = this.state.history.pop();
+
+                // 恢复状态
+                this.state.player = previousState.player;
+                this.state.boxes = previousState.boxes;
+                this.state.steps = previousState.steps;
+
+                // 更新显示
+                this.updateDisplay();
+
+                // 绘制画面
+                this.draw();
+            }
+
+            /**
+             * 检查是否胜利
+             * 所有箱子都在目标点上即为胜利
+             */
+            checkVictory() {
+                // 检查每个箱子是否都在目标点上
+                const allBoxesOnTarget = this.state.boxes.every(box => {
+                    return this.state.targets.some(target =>
+                        target.x === box.x && target.y === box.y
+                    );
+                });
+
+                if (allBoxesOnTarget) {
+                    this.state.isVictory = true;
+                    document.getElementById('victory-message').classList.add('show');
+                }
+            }
+
+            /**
+             * 绘制游戏画面
+             */
+            draw() {
+                // 清空画布 - 绘制渐变背景
+                const gradient = this.ctx.createLinearGradient(0, 0, this.canvas.width, this.canvas.height);
+                gradient.addColorStop(0, CONFIG.FLOOR_COLOR);
+                gradient.addColorStop(1, '#0f0f1e');
+                this.ctx.fillStyle = gradient;
+                this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+
+                // 绘制网格和地板
+                this.drawGrid();
+
+                // 绘制地图元素（墙壁、目标点）
+                for (let y = 0; y < this.state.map.length; y++) {
+                    for (let x = 0; x < this.state.map[y].length; x++) {
+                        const cellX = x * CONFIG.CELL_SIZE;
+                        const cellY = y * CONFIG.CELL_SIZE;
+
+                        // 绘制墙壁
+                        if (this.state.map[y][x] === TILE.WALL) {
+                            this.drawWall(cellX, cellY);
+                        }
+
+                        // 绘制目标点
+                        if (this.state.map[y][x] === TILE.TARGET) {
+                            // 检查目标点上是否有箱子
+                            const hasBox = this.state.boxes.some(box => box.x === x && box.y === y);
+                            if (!hasBox) {
+                                this.drawTarget(cellX, cellY);
+                            }
+                        }
+                    }
+                }
+
+                // 绘制箱子
+                for (const box of this.state.boxes) {
+                    const cellX = box.x * CONFIG.CELL_SIZE;
+                    const cellY = box.y * CONFIG.CELL_SIZE;
+
+                    // 检查箱子是否在目标点上
+                    const onTarget = this.state.targets.some(target =>
+                        target.x === box.x && target.y === box.y
+                    );
+
+                    this.drawBox(cellX, cellY, onTarget);
+                }
+
+                // 绘制玩家
+                const playerX = this.state.player.x * CONFIG.CELL_SIZE;
+                const playerY = this.state.player.y * CONFIG.CELL_SIZE;
+                this.drawPlayer(playerX, playerY);
+            }
+
+            /**
+             * 绘制网格背景
+             */
+            drawGrid() {
+                const rows = this.state.map.length;
+                const cols = this.state.map[0].length;
+
+                for (let y = 0; y < rows; y++) {
+                    for (let x = 0; x < cols; x++) {
+                        const cellX = x * CONFIG.CELL_SIZE;
+                        const cellY = y * CONFIG.CELL_SIZE;
+
+                        // 绘制棋盘格效果
+                        if ((x + y) % 2 === 0) {
+                            this.ctx.fillStyle = CONFIG.FLOOR_COLOR_ALT;
+                            this.ctx.fillRect(cellX, cellY, CONFIG.CELL_SIZE, CONFIG.CELL_SIZE);
+                        }
+
+                        // 绘制网格线
+                        this.ctx.strokeStyle = CONFIG.GRID_COLOR;
+                        this.ctx.lineWidth = 1;
+                        this.ctx.strokeRect(cellX, cellY, CONFIG.CELL_SIZE, CONFIG.CELL_SIZE);
+                    }
+                }
+            }
+
+            /**
+             * 绘制墙壁
+             * @param {number} x - 绘制 X 坐标
+             * @param {number} y - 绘制 Y 坐标
+             */
+            drawWall(x, y) {
+                const padding = 1;
+                const size = CONFIG.CELL_SIZE - padding * 2;
+
+                // 绘制墙壁阴影（3D效果）
+                this.ctx.fillStyle = CONFIG.WALL_SHADOW;
+                this.ctx.fillRect(x + padding + 3, y + padding + 3, size, size);
+
+                // 绘制墙壁主体
+                const gradient = this.ctx.createLinearGradient(x, y, x + size, y + size);
+                gradient.addColorStop(0, CONFIG.WALL_HIGHLIGHT);
+                gradient.addColorStop(0.5, CONFIG.WALL_COLOR);
+                gradient.addColorStop(1, CONFIG.WALL_SHADOW);
+                this.ctx.fillStyle = gradient;
+                this.ctx.fillRect(x + padding, y + padding, size, size);
+
+                // 绘制边框
+                this.ctx.strokeStyle = '#4a4a6a';
+                this.ctx.lineWidth = 1;
+                this.ctx.strokeRect(x + padding, y + padding, size, size);
+
+                // 添加高光效果
+                this.ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
+                this.ctx.lineWidth = 2;
+                this.ctx.beginPath();
+                this.ctx.moveTo(x + padding, y + padding + size);
+                this.ctx.lineTo(x + padding, y + padding);
+                this.ctx.lineTo(x + padding + size, y + padding);
+                this.ctx.stroke();
+
+                // 添加砖块纹理
+                this.ctx.strokeStyle = 'rgba(0, 0, 0, 0.2)';
+                this.ctx.lineWidth = 1;
+                const brickHeight = size / 3;
+                for (let i = 1; i < 3; i++) {
+                    const brickY = y + padding + brickHeight * i;
+                    this.ctx.beginPath();
+                    this.ctx.moveTo(x + padding, brickY);
+                    this.ctx.lineTo(x + padding + size, brickY);
+                    this.ctx.stroke();
+                }
+                // 垂直砖缝
+                this.ctx.beginPath();
+                this.ctx.moveTo(x + padding + size / 2, y + padding + brickHeight);
+                this.ctx.lineTo(x + padding + size / 2, y + padding + brickHeight * 2);
+                this.ctx.stroke();
+            }
+
+            /**
+             * 绘制目标点
+             * @param {number} x - 绘制 X 坐标
+             * @param {number} y - 绘制 Y 坐标
+             */
+            drawTarget(x, y) {
+                const centerX = x + CONFIG.CELL_SIZE / 2;
+                const centerY = y + CONFIG.CELL_SIZE / 2;
+                const outerRadius = CONFIG.CELL_SIZE / 3;
+                const innerRadius = CONFIG.CELL_SIZE / 5;
+
+                // 绘制外圈发光效果
+                const glowGradient = this.ctx.createRadialGradient(
+                    centerX, centerY, innerRadius,
+                    centerX, centerY, outerRadius
+                );
+                glowGradient.addColorStop(0, 'rgba(255, 107, 157, 0.3)');
+                glowGradient.addColorStop(1, 'rgba(255, 107, 157, 0)');
+                this.ctx.fillStyle = glowGradient;
+                this.ctx.beginPath();
+                this.ctx.arc(centerX, centerY, outerRadius, 0, Math.PI * 2);
+                this.ctx.fill();
+
+                // 绘制目标点主体
+                this.ctx.fillStyle = CONFIG.TARGET_COLOR;
+                this.ctx.beginPath();
+                this.ctx.arc(centerX, centerY, innerRadius, 0, Math.PI * 2);
+                this.ctx.fill();
+
+                // 绘制内圈高光
+                this.ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)';
+                this.ctx.lineWidth = 2;
+                this.ctx.beginPath();
+                this.ctx.arc(centerX, centerY, innerRadius - 2, 0, Math.PI * 2);
+                this.ctx.stroke();
+
+                // 绘制中心点
+                this.ctx.fillStyle = '#fff';
+                this.ctx.beginPath();
+                this.ctx.arc(centerX, centerY, 3, 0, Math.PI * 2);
+                this.ctx.fill();
+            }
+
+            /**
+             * 绘制箱子
+             * @param {number} x - 绘制 X 坐标
+             * @param {number} y - 绘制 Y 坐标
+             * @param {boolean} onTarget - 是否在目标点上
+             */
+            drawBox(x, y, onTarget) {
+                const padding = 3;
+                const size = CONFIG.CELL_SIZE - padding * 2;
+                const color = onTarget ? CONFIG.COMPLETED_COLOR : CONFIG.BOX_COLOR;
+                const borderColor = onTarget ? '#ff9d00' : CONFIG.BOX_BORDER;
+
+                // 绘制阴影
+                this.ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+                this.ctx.fillRect(x + padding + 3, y + padding + 3, size, size);
+
+                // 绘制箱子主体（渐变）
+                const gradient = this.ctx.createLinearGradient(x, y, x + size, y + size);
+                if (onTarget) {
+                    gradient.addColorStop(0, '#ffed4e');
+                    gradient.addColorStop(0.5, CONFIG.COMPLETED_COLOR);
+                    gradient.addColorStop(1, '#ff9d00');
+                } else {
+                    gradient.addColorStop(0, '#e8c9a0');
+                    gradient.addColorStop(0.5, CONFIG.BOX_COLOR);
+                    gradient.addColorStop(1, '#b8956a');
+                }
+                this.ctx.fillStyle = gradient;
+                this.ctx.fillRect(x + padding, y + padding, size, size);
+
+                // 绘制边框
+                this.ctx.strokeStyle = borderColor;
+                this.ctx.lineWidth = 2;
+                this.ctx.strokeRect(x + padding, y + padding, size, size);
+
+                // 绘制内边框（高光效果）
+                this.ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+                this.ctx.lineWidth = 1;
+                this.ctx.strokeRect(x + padding + 2, y + padding + 2, size - 4, size - 4);
+
+                // 绘制十字纹理
+                this.ctx.strokeStyle = borderColor;
+                this.ctx.lineWidth = 2;
+                const crossPadding = 8;
+                this.ctx.beginPath();
+                this.ctx.moveTo(x + padding + crossPadding, y + padding + crossPadding);
+                this.ctx.lineTo(x + padding + size - crossPadding, y + padding + size - crossPadding);
+                this.ctx.moveTo(x + padding + size - crossPadding, y + padding + crossPadding);
+                this.ctx.lineTo(x + padding + crossPadding, y + padding + size - crossPadding);
+                this.ctx.stroke();
+
+                // 如果在目标点上，绘制发光效果
+                if (onTarget) {
+                    const glowGradient = this.ctx.createRadialGradient(
+                        x + CONFIG.CELL_SIZE / 2, y + CONFIG.CELL_SIZE / 2, size / 4,
+                        x + CONFIG.CELL_SIZE / 2, y + CONFIG.CELL_SIZE / 2, size / 2
+                    );
+                    glowGradient.addColorStop(0, 'rgba(255, 217, 61, 0.4)');
+                    glowGradient.addColorStop(1, 'rgba(255, 217, 61, 0)');
+                    this.ctx.fillStyle = glowGradient;
+                    this.ctx.fillRect(x, y, CONFIG.CELL_SIZE, CONFIG.CELL_SIZE);
+                }
+            }
+
+            /**
+             * 绘制玩家
+             * @param {number} x - 绘制 X 坐标
+             * @param {number} y - 绘制 Y 坐标
+             */
+            drawPlayer(x, y) {
+                const centerX = x + CONFIG.CELL_SIZE / 2;
+                const centerY = y + CONFIG.CELL_SIZE / 2;
+                const radius = CONFIG.CELL_SIZE / 3;
+
+                // 绘制外圈发光效果
+                const glowGradient = this.ctx.createRadialGradient(
+                    centerX, centerY, radius * 0.5,
+                    centerX, centerY, radius * 1.3
+                );
+                glowGradient.addColorStop(0, 'rgba(0, 212, 255, 0.4)');
+                glowGradient.addColorStop(1, 'rgba(0, 212, 255, 0)');
+                this.ctx.fillStyle = glowGradient;
+                this.ctx.beginPath();
+                this.ctx.arc(centerX, centerY, radius * 1.3, 0, Math.PI * 2);
+                this.ctx.fill();
+
+                // 绘制玩家主体（渐变圆形）
+                const bodyGradient = this.ctx.createRadialGradient(
+                    centerX - radius * 0.3, centerY - radius * 0.3, 0,
+                    centerX, centerY, radius
+                );
+                bodyGradient.addColorStop(0, '#80e5ff');
+                bodyGradient.addColorStop(0.5, CONFIG.PLAYER_COLOR);
+                bodyGradient.addColorStop(1, '#0099cc');
+
+                this.ctx.fillStyle = bodyGradient;
+                this.ctx.beginPath();
+                this.ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
+                this.ctx.fill();
+
+                // 绘制边框
+                this.ctx.strokeStyle = '#007aa3';
+                this.ctx.lineWidth = 2;
+                this.ctx.beginPath();
+                this.ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
+                this.ctx.stroke();
+
+                // 绘制高光
+                this.ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
+                this.ctx.beginPath();
+                this.ctx.arc(centerX - radius * 0.3, centerY - radius * 0.3, radius * 0.25, 0, Math.PI * 2);
+                this.ctx.fill();
+
+                // 绘制眼睛（增加可爱度）
+                const eyeOffsetX = 5;
+                const eyeOffsetY = -2;
+                const eyeRadius = 4;
+
+                // 左眼
+                this.ctx.fillStyle = '#fff';
+                this.ctx.beginPath();
+                this.ctx.arc(centerX - eyeOffsetX, centerY + eyeOffsetY, eyeRadius, 0, Math.PI * 2);
+                this.ctx.fill();
+
+                // 右眼
+                this.ctx.beginPath();
+                this.ctx.arc(centerX + eyeOffsetX, centerY + eyeOffsetY, eyeRadius, 0, Math.PI * 2);
+                this.ctx.fill();
+
+                // 瞳孔
+                this.ctx.fillStyle = '#000';
+                this.ctx.beginPath();
+                this.ctx.arc(centerX - eyeOffsetX + 1, centerY + eyeOffsetY, 2, 0, Math.PI * 2);
+                this.ctx.arc(centerX + eyeOffsetX + 1, centerY + eyeOffsetY, 2, 0, Math.PI * 2);
+                this.ctx.fill();
+
+                // 绘制微笑
+                this.ctx.strokeStyle = '#fff';
+                this.ctx.lineWidth = 2;
+                this.ctx.lineCap = 'round';
+                this.ctx.beginPath();
+                this.ctx.arc(centerX, centerY + 2, 6, 0.2 * Math.PI, 0.8 * Math.PI);
+                this.ctx.stroke();
+            }
+
+            /**
+             * 更新显示信息
+             */
+            updateDisplay() {
+                // 更新关卡显示
+                document.getElementById('level-display').textContent = this.state.currentLevel + 1;
+
+                // 计算已完成的箱子数量
+                const completed = this.state.boxes.filter(box => {
+                    return this.state.targets.some(target =>
+                        target.x === box.x && target.y === box.y
+                    );
+                }).length;
+
+                // 更新完成数量显示
+                document.getElementById('completed-display').textContent =
+                    `${completed} / ${this.state.targets.length}`;
+
+                // 更新步数显示
+                document.getElementById('steps-display').textContent = this.state.steps;
+            }
+
+            /**
+             * 更新按钮状态
+             */
+            updateButtonStates() {
+                // 上一关按钮
+                document.getElementById('btn-prev').disabled = this.state.currentLevel === 0;
+
+                // 下一关按钮
+                document.getElementById('btn-next').disabled =
+                    this.state.currentLevel === LEVELS.length - 1;
+            }
+
+            /**
+             * 切换到上一关
+             */
+            prevLevel() {
+                if (this.state.currentLevel > 0) {
+                    this.loadLevel(this.state.currentLevel - 1);
+                }
+            }
+
+            /**
+             * 切换到下一关
+             */
+            nextLevel() {
+                if (this.state.currentLevel < LEVELS.length - 1) {
+                    this.loadLevel(this.state.currentLevel + 1);
+                }
+            }
+
+            /**
+             * 重新开始当前关卡
+             */
+            restart() {
+                this.loadLevel(this.state.currentLevel);
+            }
+        }
+
+        /**
+         * 创建游戏实例
+         * 页面加载完成后自动初始化
+         */
+        const game = new SokobanGame();
+    </script>
+</body>
+</html>
